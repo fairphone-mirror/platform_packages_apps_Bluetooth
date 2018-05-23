@@ -51,6 +51,7 @@ import com.android.bluetooth.R;
 import com.android.bluetooth.Utils;
 import com.android.bluetooth.btservice.AdapterService;
 import com.android.bluetooth.btservice.BluetoothProto;
+import com.android.bluetooth.a2dp.A2dpService;
 import com.android.bluetooth.btservice.ProfileService;
 import com.android.bluetooth.util.NumberUtils;
 import com.android.internal.annotations.VisibleForTesting;
@@ -60,6 +61,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -166,6 +168,19 @@ public class GattService extends ProfileService {
         }
     }
 
+    private void deleteDeclarations(int serverIf) {
+        synchronized (mServiceDeclarations) {
+            if (mServiceDeclarations.size() > 0) {
+                for(Iterator <ServiceDeclaration> it = mServiceDeclarations.iterator();
+                    it.hasNext();) {
+                    ServiceDeclaration serviceDeclaration = it.next();
+                    if (serviceDeclaration.getServerIf() == serverIf)
+                        it.remove();
+                }
+            }
+        }
+    }
+
     private AdvertiseManager mAdvertiseManager;
     private ScanManager mScanManager;
     private AppOpsManager mAppOps;
@@ -176,6 +191,8 @@ public class GattService extends ProfileService {
     private Set<String> mReliableQueue = new HashSet<String>();
 
     static {
+        System.load("/system/lib/libbluetooth_jni.so");
+        if (DBG) Log.d(TAG, "classInitNative called");
         classInitNative();
     }
 
@@ -207,16 +224,28 @@ public class GattService extends ProfileService {
         mHandleMap.clear();
         mServiceDeclarations.clear();
         mReliableQueue.clear();
-        if (mAdvertiseManager != null) mAdvertiseManager.cleanup();
-        if (mScanManager != null) mScanManager.cleanup();
+        if (mAdvertiseManager != null) {
+            mAdvertiseManager.cleanup();
+            mAdvertiseManager = null;
+        }
+        if (mScanManager != null) {
+            mScanManager.cleanup();
+            mScanManager = null;
+        }
         return true;
     }
 
     protected boolean cleanup() {
         if (DBG) Log.d(TAG, "cleanup()");
         cleanupNative();
-        if (mAdvertiseManager != null) mAdvertiseManager.cleanup();
-        if (mScanManager != null) mScanManager.cleanup();
+        if (mAdvertiseManager != null) {
+            mAdvertiseManager.cleanup();
+            mAdvertiseManager = null;
+        }
+        if (mScanManager != null) {
+            mScanManager.cleanup();
+            mScanManager = null;
+        }
         return true;
     }
 
@@ -287,6 +316,10 @@ public class GattService extends ProfileService {
         }
 
         private boolean isScanClient(int clientIf) {
+            if(mScanManager == null) {
+                Log.e(TAG, "isScanClient:: Scan Manager is null");
+                return false;
+            }
             for (ScanClient client : mScanManager.getRegularScanQueue()) {
                 if (client.clientIf == clientIf) {
                     return true;
@@ -379,6 +412,15 @@ public class GattService extends ProfileService {
         public void clientConnect(int clientIf, String address, boolean isDirect, int transport) {
             GattService service = getService();
             if (service == null) return;
+
+            //do not allow new connections with active multicast
+            A2dpService a2dpService = A2dpService.getA2dpService();
+            if (a2dpService != null &&
+                    a2dpService.isMulticastOngoing(null)) {
+                Log.i(TAG,"A2dp Multicast is Ongoing, ignore Connection Request");
+                return;
+            }
+
             service.clientConnect(clientIf, address, isDirect, transport);
         }
 
@@ -478,6 +520,15 @@ public class GattService extends ProfileService {
         public void serverConnect(int serverIf, String address, boolean isDirect, int transport) {
             GattService service = getService();
             if (service == null) return;
+
+            //do not allow new connections with active multicast
+            A2dpService a2dpService = A2dpService.getA2dpService();
+            if (a2dpService != null &&
+                    a2dpService.isMulticastOngoing(null)) {
+                Log.i(TAG,"A2dp Multicast is Ongoing, ignore Connection Request");
+                return;
+            }
+
             service.serverConnect(serverIf, address, isDirect, transport);
         }
 
@@ -1341,6 +1392,11 @@ public class GattService extends ProfileService {
 
     void stopScan(ScanClient client) {
         enforceAdminPermission();
+        if(mScanManager == null) {
+            Log.e(TAG, "stopScan:: Scan Manager is null");
+            return;
+        }
+
         int scanQueueSize = mScanManager.getBatchScanQueue().size() +
                 mScanManager.getRegularScanQueue().size();
         if (DBG) Log.d(TAG, "stopScan() - queue size =" + scanQueueSize);
@@ -1367,10 +1423,39 @@ public class GattService extends ProfileService {
     }
 
     void unregAll() {
-        for(ClientMap.App app:mClientMap.mApps){
-            if (DBG) Log.d(TAG, "unreg:" + app.id);
-            unregisterClient(app.id);
+        int clientCount = mClientMap.mApps.size();
+        int counter = 0;
+        while ((counter < clientCount) && (mClientMap.mApps.size() > 0)) {
+            if (DBG) Log.d(TAG, "unreg client:" + mClientMap.mApps.get(0).id);
+            unregisterClient(mClientMap.mApps.get(0).id);
+            counter ++;
         }
+
+        int serverCount = mServerMap.mApps.size();
+        counter = 0;
+        while ((counter < serverCount) && (mServerMap.mApps.size() > 0)) {
+            if (DBG) Log.d(TAG, "unreg server:" + mServerMap.mApps.get(0).id);
+            unregisterServer(mServerMap.mApps.get(0).id);
+            counter ++;
+        }
+    }
+
+    private boolean isScanClient(int clientIf) {
+        if(mScanManager == null) {
+            Log.e(TAG, "isScanClient:: Scan Manager is null");
+            return false;
+        }
+        for (ScanClient client : mScanManager.getRegularScanQueue()) {
+            if (client.clientIf == clientIf) {
+                return true;
+            }
+        }
+        for (ScanClient client : mScanManager.getBatchScanQueue()) {
+            if (client.clientIf == clientIf) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**************************************************************************
@@ -1391,6 +1476,11 @@ public class GattService extends ProfileService {
 
         if (DBG) Log.d(TAG, "unregisterClient() - clientIf=" + clientIf);
         mClientMap.remove(clientIf);
+
+        if (isScanClient(clientIf)) {
+            ScanClient client = new ScanClient(clientIf, false);
+            stopScan(client);
+        }
 
         AdvertiseClient client = mAdvertiseManager.getAdvertiseClient(clientIf);
         if (client != null && !client.appDied) {
@@ -1425,7 +1515,9 @@ public class GattService extends ProfileService {
 
     void stopMultiAdvertising(AdvertiseClient client) {
         enforceAdminPermission();
-        mAdvertiseManager.stopAdvertising(client);
+        if (mAdvertiseManager != null) {
+            mAdvertiseManager.stopAdvertising(client);
+        }
     }
 
     int numHwTrackFiltersAvailable() {
@@ -1923,6 +2015,7 @@ public class GattService extends ProfileService {
         if (DBG) Log.d(TAG, "unregisterServer() - serverIf=" + serverIf);
 
         deleteServices(serverIf);
+        deleteDeclarations(serverIf);
 
         mServerMap.remove(serverIf);
         gattServerUnregisterAppNative(serverIf);
@@ -1951,7 +2044,7 @@ public class GattService extends ProfileService {
         if (DBG) Log.d(TAG, "beginServiceDeclaration() - uuid=" + srvcUuid);
         ServiceDeclaration serviceDeclaration = addDeclaration();
         serviceDeclaration.addService(srvcUuid, srvcType, srvcInstanceId, minHandles,
-            advertisePreferred);
+            advertisePreferred, serverIf);
     }
 
     void addIncludedService(int serverIf, int srvcType, int srvcInstanceId,

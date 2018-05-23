@@ -44,14 +44,18 @@ public class BluetoothPbapReceiver extends BroadcastReceiver {
 
     private static final boolean D = BluetoothPbapService.DEBUG;
 
+    private static final boolean V = Log.isLoggable(BluetoothPbapService.LOG_TAG, Log.VERBOSE);
+
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (V) Log.v(TAG, "PbapReceiver onReceive ");
         Intent in = new Intent();
         in.putExtras(intent);
         in.setClass(context, BluetoothPbapService.class);
         String action = intent.getAction();
         in.putExtra("action", action);
         if (D) Log.d(TAG, "PbapReceiver onReceive action = " + action);
+        if (action == null) return; /* Nothing to do */
 
         boolean startService = true;
         if (action.equals(BluetoothAdapter.ACTION_STATE_CHANGED)) {
@@ -77,5 +81,6 @@ public class BluetoothPbapReceiver extends BroadcastReceiver {
             if (D) Log.d(TAG, "Calling start service with action = " + in.getAction());
             context.startService(in);
         }
+        Log.i(TAG, "Exit - onReceive for intent:" + action);
     }
 }

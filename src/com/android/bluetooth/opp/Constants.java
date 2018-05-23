@@ -223,6 +223,9 @@ public class Constants {
         "text/plain",
         "text/html",
         "text/xml",
+        "text/comma-separated-values",
+        "text/calendar",
+        "application/ogg",
         "application/zip",
         "application/vnd.ms-excel",
         "application/msword",
@@ -232,6 +235,7 @@ public class Constants {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "application/x-hwp",
+        "application/vnd.android.package-archive",
     };
 
     /**
@@ -253,7 +257,7 @@ public class Constants {
     /**
      * Verbose level logging
      */
-    public static final boolean VERBOSE = false;
+    public static final boolean VERBOSE = true;
 
     /** use TCP socket instead of Rfcomm Socket to develop */
     public static final boolean USE_TCP_DEBUG = false;
@@ -296,10 +300,12 @@ public class Constants {
      * completed.
      */
     public static void sendIntentIfCompleted(Context context, Uri contentUri, int status) {
+        if (DEBUG) Log.d(TAG, "sendIntentIfCompleted :" + status + " URI :" + contentUri);
         if (BluetoothShare.isStatusCompleted(status)) {
             Intent intent = new Intent(BluetoothShare.TRANSFER_COMPLETED_ACTION);
             intent.setClassName(THIS_PACKAGE_NAME, BluetoothOppReceiver.class.getName());
             intent.setDataAndNormalize(contentUri);
+            intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
             context.sendBroadcast(intent);
         }
     }
