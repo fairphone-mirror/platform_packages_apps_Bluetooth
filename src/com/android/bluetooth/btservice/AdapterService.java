@@ -2557,6 +2557,11 @@ public class AdapterService extends Service {
             service.dump(fd, writer, args);
             writer.close();
         }
+
+        @Override
+        public TctExtIBluetooth getTctExtIBluetoothInterface(){
+            return null;
+        }
     }
 
     // ----API Methods--------
