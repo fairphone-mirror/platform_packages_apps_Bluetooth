@@ -46,6 +46,7 @@ import android.bluetooth.IBluetoothCallback;
 import android.bluetooth.IBluetoothMetadataListener;
 import android.bluetooth.IBluetoothSocketManager;
 import android.bluetooth.OobData;
+import android.bluetooth.TctExtIBluetooth;
 import android.bluetooth.UidTraffic;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -2215,6 +2216,11 @@ public class AdapterService extends Service {
 
             service.dump(fd, writer, args);
             writer.close();
+        }
+
+        @Override
+        public TctExtIBluetooth getTctExtIBluetoothInterface(){
+            return null;
         }
     }
 
