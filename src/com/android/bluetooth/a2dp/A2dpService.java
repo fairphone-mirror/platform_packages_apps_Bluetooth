@@ -1390,6 +1390,10 @@ public class A2dpService extends ProfileService {
         if (mA2dpCodecConfig != null) {
             ProfileService.println(sb, "codecConfigPriorities:");
             for (BluetoothCodecConfig codecConfig : mA2dpCodecConfig.codecConfigPriorities()) {
+                if (codecConfig == null) {
+                    ProfileService.println(sb, " WARNING: codecConfig is null");
+                    continue;
+                }
                 ProfileService.println(sb, "  " + codecConfig.getCodecName() + ": "
                         + codecConfig.getCodecPriority());
             }
@@ -1397,6 +1401,10 @@ public class A2dpService extends ProfileService {
             if (mA2dpOffloadEnabled) {
                 ProfileService.println(sb, "codecConfigOffloading:");
                 for (BluetoothCodecConfig codecConfig : mA2dpCodecConfig.codecConfigOffloading()) {
+                    if (codecConfig == null) {
+                        ProfileService.println(sb, " WARNING: codecConfig is null");
+                        continue;
+                    }
                     ProfileService.println(sb, "  " + codecConfig);
                 }
             }
